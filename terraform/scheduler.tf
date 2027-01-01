@@ -31,6 +31,4 @@ resource "google_cloud_scheduler_job" "warmup_cache" {
       audience              = local.warmup_audience
     }
   }
-
-  depends_on = [google_service_account_iam_member.deployer_act_as_scheduler]
 }

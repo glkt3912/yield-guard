@@ -81,7 +81,8 @@ GitHub Actions
 - `WIF_PROVIDER`・`SA_EMAIL` の 2 つの Secrets のみ GitHub に登録すれば良い
 - 静的なサービスアカウントキー（JSON）は一切不要
 - `attribute_condition` により、トークン交換は GitHub Environment（`production`、main ブランチ限定）に紐づくジョブだけに制限（`attribute_condition` で OIDC の `sub` を照合）。PR や main 以外のブランチからは GCP に入れない
-- Terraform CI の PR 実行は GCP 認証しない（fmt / validate / tflint のみ）。plan / apply は main から workflow_dispatch で実行
+- Terraform CI は GCP 認証しない（fmt / validate / tflint のみ）。plan / apply は管理者が手元で自分の認証情報を使って実行する（下記「Terraform CI」）
+- deployer SA はイメージの push と Cloud Run デプロイに必要な権限だけを持つ（`run.developer`、Artifact Registry の `writer`、runtime SA への `serviceAccountUser`）。IAM 管理・Storage・Secret・請求系の権限は持たないため、OIDC トークンが漏れても権限昇格できない（#885）
 
 ### GitHub Secrets
 
@@ -205,24 +206,23 @@ Artifact Registry の無料枠（0.5 GB/月）を超えないよう、最新 5 �
 
 ## Terraform CI（terraform-ci.yml）
 
-`.github/workflows/terraform-ci.yml` は PR 時に `terraform fmt` / `validate` / `tflint` / `plan` を実行し、`workflow_dispatch` の `apply: true` 指定時のみ `terraform apply` を行う。
+`.github/workflows/terraform-ci.yml` は PR と main への push で `terraform fmt` / `validate` / `tflint` だけを実行する。**GCP には認証しない**ので、Secrets / Variables も参照しない。
 
-### 参照する Secrets / Variables
+### plan / apply は手元で実行する（#885）
 
-| 名前 | 種別 | 用途 |
-|------|------|------|
-| `GCP_PROJECT_ID` | Secret | `TF_VAR_project_id`（GCP プロジェクト ID） |
-| `WIF_PROVIDER` | Secret | OIDC 認証用 WIF プロバイダー |
-| `SA_EMAIL` | Secret | OIDC 認証用 deployer SA |
-| `FRONTEND_URL` | Variable | `TF_VAR_frontend_url`（CORS 許可オリジン） |
-| `NOTIFICATION_EMAIL` | Variable | `TF_VAR_notification_email`（Cloud Monitoring アラート通知先） |
-| `ENABLE_GEMINI_SUMMARY` | Variable | `TF_VAR_enable_gemini_summary`（`true` で Cloud Run に `GEMINI_API_KEY` を注入。未設定時は `false`） |
+CI から `terraform apply` すると、Terraform が管理する IAM 設定を書き換えるために、CI 用 SA にプロジェクトの IAM 管理権限（`projectIamAdmin`）が必要になる。これは「SA が自分に好きな権限を足せる」状態で、GitHub の OIDC トークンが漏れると GCP プロジェクト全体を乗っ取られる。そのため、plan / apply は **プロジェクト管理者が手元で自分のアカウントを使って**実行する。
 
-> API キーの値は Terraform CI に渡さない（tfstate に平文で残るため）。値は Secret Manager に gcloud で登録する。
+```bash
+gcloud auth application-default login   # 管理者アカウントでログイン
+cd terraform
+cp terraform.tfvars.example terraform.tfvars  # 初回のみ。値を埋める（コミットしない）
+terraform init
+terraform plan
+terraform apply
+```
 
-> `TF_VAR_env`（`"prod"`）・`TF_VAR_region`（`"asia-northeast1"`）はワークフロー内にハードコードされており、Secrets / Variables の設定は不要。
-
-Variable（非機密）は `gh variable set`、Secret（機密）は `gh secret set` または GitHub UI で設定する。
+- 実行者に必要な権限: プロジェクトの `roles/owner` 相当、tfstate バケット `yield-guard-tfstate` への書き込み、請求アカウントの `roles/billing.admin`（予算アラートを管理するため）
+- API キーの値は Terraform に渡さない（tfstate に平文で残るため）。値は Secret Manager に gcloud で登録する
 
 ```bash
 # Variable の設定例

@@ -6,17 +6,15 @@ on:
     paths:
       - "terraform/**"
       - ".github/workflows/terraform-ci.yml"
-  workflow_dispatch:
-    inputs:
-      apply:
-        description: "Apply changes? (false = plan only)"
-        type: boolean
-        default: false
-        required: true
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform-ci.yml"
 
+# No GCP credentials: plan / apply are run locally by a project admin (#885, docs/security.md).
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,24 +22,9 @@ concurrency:
 
 jobs:
   terraform:
-    name: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply && 'Plan & Apply' || 'Plan only') || 'Format, Validate, Lint & Plan' }}
+    name: Format, Validate & Lint
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || '' }}
-
-    env:
-      # PRs run from arbitrary branches, which WIF rejects (main-only environments).
-      # Fall back to a backend-less init so fmt / validate / tflint still provide signal;
-      # plan / apply run via workflow_dispatch on main.
-      SKIP_GCP: ${{ github.event_name == 'pull_request' }}
-      TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
-      TF_VAR_env: prod
-      TF_VAR_region: "asia-northeast1"
-      TF_VAR_frontend_url: ${{ vars.FRONTEND_URL }}
-      TF_VAR_notification_email: ${{ vars.NOTIFICATION_EMAIL }}
-      TF_VAR_billing_account_id: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
-      # API key values are not passed to Terraform (they would land in tfstate); see docs/security.md.
-      TF_VAR_enable_gemini_summary: ${{ vars.ENABLE_GEMINI_SUMMARY || 'false' }}
 
     steps:
       - name: Checkout
@@ -56,20 +39,8 @@ jobs:
         run: terraform fmt -check -recursive
         working-directory: terraform
 
-      - name: Authenticate to Google Cloud (OIDC)
-        if: env.SKIP_GCP != 'true'
-        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77  # v3.1.0
-        with:
-          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.SA_EMAIL }}
-
       - name: Terraform Init
-        run: |
-          if [ "${SKIP_GCP}" = "true" ]; then
-            terraform init -backend=false
-          else
-            terraform init
-          fi
+        run: terraform init -backend=false
         working-directory: terraform
 
       - name: Terraform Validate
@@ -88,17 +59,4 @@ jobs:
 
       - name: tflint
         run: tflint --format compact
-        working-directory: terraform
-
-      - name: Terraform Plan
-        id: plan
-        if: env.SKIP_GCP != 'true'
-        run: |
-          set -o pipefail
-          terraform plan -out=tfplan -no-color 2>&1 | tee /tmp/plan.txt
-        working-directory: terraform
-
-      - name: Terraform Apply
-        if: github.event_name == 'workflow_dispatch' && inputs.apply
-        run: terraform apply -auto-approve tfplan
         working-directory: terraform

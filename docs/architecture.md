@@ -130,9 +130,9 @@ SA（Service Account）を用途ごとに分離し、最小権限を実現して
 
 | SA | メール | 用途 | 主な権限 |
 |---|---|---|---|
-| deployer | `sa-yield-guard-prod-deployer@...` | GitHub Actions / Terraform 専用 | `projectIamAdmin`, `serviceAccountAdmin`, `artifactregistry.repoAdmin`, `run.developer`, `storage.admin`（tfstate のみ） |
+| deployer | `sa-yield-guard-prod-deployer@...` | GitHub Actions のバックエンドデプロイ専用 | `run.developer`, Artifact Registry `writer`（リポジトリ単位）, runtime SA への `serviceAccountUser`。IAM 管理権限は持たない（#885） |
 | runtime | `sa-yield-guard-prod@...` | Cloud Run アプリ実行専用 | `secretmanager.secretAccessor`, `cloudtrace.agent`, `monitoring.metricWriter` |
-| scheduler | `sa-yield-guard-prod-scheduler@...` | Cloud Scheduler が `/warm` を呼ぶときの OIDC トークン発行元（身元の証明にだけ使う） | なし（deployer が actAs できるのみ） |
+| scheduler | `sa-yield-guard-prod-scheduler@...` | Cloud Scheduler が `/warm` を呼ぶときの OIDC トークン発行元（身元の証明にだけ使う） | なし |
 
 **分離の背景**: 以前は CI/CD とランタイムが同一 SA を共有していた。`terraform apply` に必要な `projectIamAdmin` がランタイム SA にも付与されており、アプリ脆弱性経由で GCP プロジェクト全体を掌握できる権限昇格リスクがあった（Issue #188 対応）。
 
@@ -155,7 +155,7 @@ GitHub Actions (OIDC token)
 
 ### Terraform 状態管理
 
-Terraform state は GCS バケット `yield-guard-tfstate`（prefix: `yield-guard/prod`）に保存。deployer SA が `roles/storage.admin`（lock ファイル書き込み含む）を持つ。
+Terraform state は GCS バケット `yield-guard-tfstate`（prefix: `yield-guard/prod`）に保存。plan / apply は管理者が手元で実行するため、deployer SA には tfstate へのアクセス権を付与しない（#885、手順は [security.md](security.md) の「Terraform CI」）。
 
 ### Cloud Run 削除保護
 

@@ -7,11 +7,6 @@ resource "google_artifact_registry_repository" "backend" {
   format        = "DOCKER"
   description   = "yield-guard backend Docker images"
 
-  # Ensure the deployer IAM binding is applied before updating repository metadata.
-  # Without this, Terraform applies IAM and repository changes in parallel, causing
-  # a 403 on repositories.update before the new IAM role has propagated.
-  depends_on = [google_project_iam_member.deployer_ar_repo_admin]
-
   # false にしないとドライラン扱いになり実際に削除されない。
   cleanup_policy_dry_run = false
 
