@@ -64,13 +64,7 @@ type Client struct {
 
 // NewClient は新しい Client を返す（L2キャッシュなし）。
 func NewClient(apiKey string) *Client {
-	return &Client{
-		httpClient: &http.Client{Timeout: requestTimeout},
-		baseURL:    mlitBaseURL,
-		apiKey:     apiKey,
-		cache:      newCache(),
-		l2:         newNoopL2CacheGroup(),
-	}
+	return NewClientWithFirestore(apiKey, nil)
 }
 
 // NewClientWithFirestore は Firestore L2キャッシュ付きの Client を返す。

@@ -133,29 +133,7 @@ type l2CacheGroup struct {
 	rentStats       l2Cache[domain.RentStatsResult]
 }
 
-// newNoopL2CacheGroup は全フィールドが noopL2 の l2CacheGroup を返す。
-func newNoopL2CacheGroup() l2CacheGroup {
-	return l2CacheGroup{
-		landPrices:      &noopL2[domain.LandTransaction]{},
-		municipalities:  &noopL2[Municipality]{},
-		ridership:       &noopL2[StationRidership]{},
-		population:      &noopL2[domain.PopulationForecastItem]{},
-		appraisals:      &noopL2[domain.LandAppraisalItem]{},
-		locationOpt:     &noopL2[domain.LocationOptimizationItem]{},
-		embankment:      &noopL2[domain.EmbankmentItem]{},
-		urbanRoad:       &noopL2[domain.UrbanRoadItem]{},
-		disaster:        &noopL2[domain.DisasterHistoryItem]{},
-		urbanZoning:     &noopL2[domain.UrbanZoningItem]{},
-		liquefaction:    &noopL2[domain.LiquefactionRiskItem]{},
-		floodHazard:     &noopL2[domain.FloodHazardItem]{},
-		stormHazard:     &noopL2[domain.StormHazardItem]{},
-		tsunamiHazard:   &noopL2[domain.TsunamiHazardItem]{},
-		landslideHazard: &noopL2[domain.LandslideHazardItem]{},
-		rentStats:       &noopL2[domain.RentStatsResult]{},
-	}
-}
-
-// newFirestoreL2CacheGroup は Firestore クライアントから全フィールドが firestoreL2 の l2CacheGroup を返す。
+// newFirestoreL2CacheGroup は全エンドポイントの l2CacheGroup を返す。fs が nil の場合は全フィールドが noopL2 になる。
 func newFirestoreL2CacheGroup(fs *firestore.Client) l2CacheGroup {
 	return l2CacheGroup{
 		landPrices:      newFirestoreL2[domain.LandTransaction](fs, "XIT001"),
