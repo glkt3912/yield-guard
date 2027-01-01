@@ -32,14 +32,22 @@ updates:
       day: monday
       timezone: "Asia/Tokyo"
     open-pull-requests-limit: 5
+    # 本番依存と開発依存を別 PR に分け、1 件の破損で全部が止まらないようにする
     groups:
-      minor-and-patch:
-        patterns:
-          - "*"
+      prod-minor-and-patch:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      dev-minor-and-patch:
+        dependency-type: "development"
         update-types:
           - "minor"
           - "patch"
     ignore:
+      # 0.3.14 以降で PDF 生成がハングする（e2e/pdf-export.spec.ts がタイムアウト）。
+      # package.json で 0.3.13 に固定。原因調査が済むまで更新を止める
+      - dependency-name: "pdfmake"
       # メジャーアップは破壊的変更リスクが高いため個別で判断する
       - dependency-name: "react"
         update-types: ["version-update:semver-major"]
