@@ -816,9 +816,6 @@ export const DEFAULT_INPUT: InvestmentInput = {
 }
 ```
 
-**`BUILDING_USEFUL_LIFE`**: バックエンドの `UsefulLife()` と対応するフロントエンド側の参照用マップ。
-計算には使用せず、フォームの表示説明（「法定耐用年数: XX年」）に使用。
-
 ---
 
 ## WatchlistPanel
@@ -895,9 +892,9 @@ useEffect(() => {
 
 ---
 
-## Toast / Modal UI プリミティブ
+## Toast UI プリミティブ
 
-`frontend/src/components/ui/toast.tsx` / `frontend/src/components/ui/modal.tsx`
+`frontend/src/components/ui/toast.tsx`
 
 PR #424 で追加。PR #476 でユニットテストを追加。
 
@@ -923,32 +920,6 @@ toast({ message: "保存しました", variant: "success" });
 - `useToast()` を `ToastProvider` 外で呼ぶと `Error` をスロー
 
 **テストカバレッジ** (`__tests__/toast.test.tsx`): 表示・自動消去（`vi.useFakeTimers`）・即時消去・複数表示・Provider外エラーの5ケース
-
-### Modal
-
-アクセシビリティ対応のモーダルダイアログ。
-
-```tsx
-<Modal open={isOpen} onClose={() => setIsOpen(false)} title="タイトル">
-  <p>コンテンツ</p>
-</Modal>
-```
-
-| prop | 型 | 説明 |
-|------|----|------|
-| `open` | `boolean` | `false` のとき `null` を返す（DOM に追加されない） |
-| `onClose` | `() => void` | 閉じる操作時のコールバック |
-| `title` | `string?` | ヘッダータイトル（省略時はヘッダー・閉じるボタン非表示） |
-
-**挙動**:
-- `open=true` で `role="dialog" aria-modal="true"` の要素をレンダリング
-- ESC キーで `onClose` を呼び出し（`document.addEventListener("keydown", ...)` でグローバル監視）
-- バックドロップ（`aria-hidden="true"`）クリックで `onClose`
-- フォーカストラップ: Tab / Shift+Tab でパネル内フォーカスがループ
-- `open=true` 時に `document.body.style.overflow = "hidden"`（スクロールロック）
-- 複数モーダル同時対応: `document.body.dataset.modalCount` で参照カウントを管理し、最後のモーダルが閉じるまでスクロールロックを維持
-
-**テストカバレッジ** (`__tests__/modal.test.tsx`): 表示/非表示・ESCキー・バックドロップ・スクロールロック・Tab/Shift+Tabフォーカストラップの9ケース
 
 ---
 

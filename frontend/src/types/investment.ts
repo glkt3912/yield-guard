@@ -189,15 +189,6 @@ export const DEFAULT_INPUT: InvestmentInput = {
   depreciationMethod: "straight-line" as const,
 };
 
-export const BUILDING_USEFUL_LIFE: Record<BuildingType, number> = {
-  木造: 22,
-  "軽量鉄骨(3mm以下)": 19,
-  "軽量鉄骨(4mm以下)": 27,
-  重量鉄骨: 34,
-  RC造: 47,
-  SRC造: 47,
-};
-
 export type SimulationMode = "quick" | "full";
 
 export const QUICK_MODE_DEFAULTS: Partial<InvestmentInput> = {
