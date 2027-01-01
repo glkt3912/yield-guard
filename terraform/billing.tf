@@ -1,11 +1,6 @@
 # ─────────────────────────────────────────────────────
 # 予算アラート (#256)
-# 前提: Deployer SA に請求アカウントレベルの roles/billing.admin が必要。
-# google_billing_account_iam_member.deployer_billing_admin で Terraform 管理済み。
-# 初回ブートストラップのみ手動付与が必要:
-#   gcloud billing accounts add-iam-policy-binding <BILLING_ACCOUNT_ID> \
-#     --member="serviceAccount:<deployer-sa-email>" \
-#     --role="roles/billing.admin"
+# 前提: terraform apply を実行する管理者が請求アカウントの roles/billing.admin を持つこと（#885 で CI の deployer SA からは撤去）。
 # ─────────────────────────────────────────────────────
 # Firestore 3機能（AIサマリーキャッシュ・ジオコードキャッシュ・ウォッチリスト）導入に伴う
 # 月次コスト早期検知アラート: 1,000円 (80%/100%予測) で通知する。
