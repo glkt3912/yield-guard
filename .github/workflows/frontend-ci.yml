@@ -92,7 +92,7 @@ jobs:
     name: E2E Tests (Playwright / Chromium)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    needs: ci
+    # ci と並列に走らせる（待ち時間 約2分を削減）。deploy は needs: [ci, e2e] で両方を待つ
 
     defaults:
       run:
@@ -115,8 +115,24 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Get Playwright version
+        id: pw
+        run: echo "version=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
       - name: Install Playwright Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
       - name: E2E smoke tests
         if: github.event_name == 'pull_request'
