@@ -32,8 +32,6 @@ provider "google" {
   billing_project       = var.project_id
 }
 
-data "google_project" "project" {}
-
 locals {
   service_name     = "yield-guard-${var.env}-backend"
   sa_name          = "sa-yield-guard-${var.env}"
