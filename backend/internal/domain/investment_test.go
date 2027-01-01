@@ -1634,43 +1634,6 @@ func TestCalcDSCR(t *testing.T) {
 	}
 }
 
-// TestCalcEqualPrincipalPayment は元金均等返済の月次返済額を検証する
-func TestCalcEqualPrincipalPayment(t *testing.T) {
-	principal := 12_000_000.0
-	annualRate := 0.024 // 年利2.4%
-	months := 120      // 10年
-
-	// 月次元金 = 12,000,000 / 120 = 100,000円
-	monthlyPrincipal := principal / float64(months)
-
-	// 1ヶ月目: 利息 = 12,000,000 × 0.002 = 24,000 → 合計 124,000
-	month1 := CalcEqualPrincipalPayment(principal, annualRate, months, 1)
-	want1 := monthlyPrincipal + principal*(annualRate/12)
-	if !approxEqual(month1, want1, 1) {
-		t.Errorf("month1 = %.0f, want %.0f", month1, want1)
-	}
-
-	// 最終月: 利息 = monthlyPrincipal × 0.002 (残高=元金1口分)
-	monthLast := CalcEqualPrincipalPayment(principal, annualRate, months, months)
-	wantLast := monthlyPrincipal + monthlyPrincipal*(annualRate/12)
-	if !approxEqual(monthLast, wantLast, 1) {
-		t.Errorf("monthLast = %.0f, want %.0f", monthLast, wantLast)
-	}
-
-	// 1ヶ月目 > 最終月（返済が進むにつれて減少）
-	if month1 <= monthLast {
-		t.Errorf("month1(%.0f) should be > monthLast(%.0f)", month1, monthLast)
-	}
-
-	// 無効引数
-	if CalcEqualPrincipalPayment(0, annualRate, months, 1) != 0 {
-		t.Error("principal=0 should return 0")
-	}
-	if CalcEqualPrincipalPayment(principal, annualRate, months, 0) != 0 {
-		t.Error("month=0 should return 0")
-	}
-}
-
 // TestCalcLTVSensitivity は LTV 感度分析の計算を検証する
 func TestCalcLTVSensitivity(t *testing.T) {
 	input := InvestmentInput{

@@ -749,16 +749,6 @@ if diffFromMedian > stats.MedianTsubo * 0.10 {
 
 ---
 
-## 都道府県コードマップ（`mlit.Prefectures`）
-
-47都道府県が `map[string]string` で定義されている。
-
-```
-"01" = 北海道, "13" = 東京都, "27" = 大阪府, "47" = 沖縄県
-```
-
----
-
 ## テスト (`client_test.go`)
 
 PR #566 で `net/http/httptest` ベースのモックサーバを使ったユニットテストを大幅拡充した。全 14+ Fetch 関数に対してテストが存在し、実ネットワーク・APIキー不要で全ロジックを検証できる。

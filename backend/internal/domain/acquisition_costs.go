@@ -114,12 +114,6 @@ type AcquisitionCostOptions struct {
 	LandAreaSqm float64
 }
 
-// DefaultAcquisitionCostOptions は標準的な取引条件のオプションを返す
-// 評価額は推定モード（取得価格ベース）、融資なし想定
-func DefaultAcquisitionCostOptions() AcquisitionCostOptions {
-	return AcquisitionCostOptions{BrokerageMultiplier: 1.0}
-}
-
 // CalcAcquisitionCosts は取得時の諸経費を算出する。
 // 評価額が未入力（0）の場合は推定モード（土地: landPrice×70%、建物: buildingCost×60%）を使用する。
 func CalcAcquisitionCosts(landPrice, buildingCost float64, opts AcquisitionCostOptions) AcquisitionCostBreakdown {

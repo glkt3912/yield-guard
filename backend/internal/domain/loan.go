@@ -64,18 +64,6 @@ func calcYearlyLoanComponentsEqualPrincipal(balance, annualRate, monthlyPrincipa
 	return interest, principal
 }
 
-// CalcEqualPrincipalPayment は元金均等返済の month 回目（1始まり）の月次返済額を返す。
-// principal: 借入元本, annualRate: 年利, months: 総返済回数, month: 対象月（1〜months）
-func CalcEqualPrincipalPayment(principal, annualRate float64, months, month int) float64 {
-	if principal <= 0 || months <= 0 || month < 1 || month > months {
-		return 0
-	}
-	monthlyPrincipal := principal / float64(months)
-	remainingBalance := principal - float64(month-1)*monthlyPrincipal
-	monthlyInterest := remainingBalance * (annualRate / 12)
-	return monthlyPrincipal + monthlyInterest
-}
-
 // resolveRateForYear は基準金利・変動スケジュール・ストレスΔから指定年の実効金利を返す。
 // 変動金利スケジュールが設定されている場合、スケジュールで指定された絶対金利に
 // rateDelta（ストレスΔ）を上乗せした値が実効金利となる。

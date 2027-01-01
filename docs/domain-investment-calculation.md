@@ -266,9 +266,9 @@ DSCR = NOI / 年間ローン返済額（1年目）
 
 ---
 
-## 元金均等返済（`CalcEqualPrincipalPayment` / `calcYearlyLoanComponentsEqualPrincipal`）
+## 元金均等返済（`calcYearlyLoanComponentsEqualPrincipal`）
 
-### 月次返済額（`CalcEqualPrincipalPayment`）
+### 月次返済額
 
 ```
 月次元金返済額 = P / (LoanYears × 12)
@@ -314,8 +314,8 @@ rate      = resolveRateForYear(AnnualLoanRate, LoanRateDelta, RateAdjustmentSche
 
 元利均等: 月次返済額 = calcMonthlyPayment(borrowing, rate, years)
            annualDebt = 月次返済額 × 12
-元金均等: 1年目月次返済額 = CalcEqualPrincipalPayment(borrowing, rate, years×12, 1)
-           annualDebt = 1年目月次返済額 × 12  ← 最保守的（最大値）で試算
+元金均等: annualDebt = 1年目の年間利息 + 年間元金（calcYearlyLoanComponentsEqualPrincipal）
+           ← 返済額が最大になる1年目で試算
 
 NOI = 年間実効賃料収入 − 年間運営経費
 DSCR = NOI / annualDebt

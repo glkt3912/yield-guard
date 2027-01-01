@@ -282,16 +282,6 @@ func CompareLandPrice(stats LandPriceStats, landPrice, areaSqm float64) LandPric
 	}
 }
 
-// SqmToTsubo は平方メートルを坪に変換する
-func SqmToTsubo(sqm float64) float64 {
-	return sqm / SqmPerTsubo
-}
-
-// TsuboToSqm は坪を平方メートルに変換する
-func TsuboToSqm(tsubo float64) float64 {
-	return tsubo * SqmPerTsubo
-}
-
 // landTrendMinSamples は年次比較に必要な最小取引件数。
 // どちらかの年がこの件数を下回る場合は信頼性が低いため "不明" を返す。
 const landTrendMinSamples = 2
