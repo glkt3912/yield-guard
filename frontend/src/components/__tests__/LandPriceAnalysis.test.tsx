@@ -4,6 +4,22 @@ import { LandPriceAnalysis } from "@/components/LandPriceAnalysis";
 import { makeComparison, makeInput, ZERO_STATS } from "./helpers";
 
 describe("LandPriceAnalysis", () => {
+  it("地価公示がどの年のデータかを表示する", () => {
+    render(
+      <LandPriceAnalysis
+        comparison={makeComparison()}
+        landAppraisal={{
+          appraisalYear: 2026,
+          appraisalMedianPerSqm: 53_700,
+          appraisalCount: 86,
+          appraisalTrend: 0.001,
+          trendLabel: "安定",
+        }}
+      />
+    );
+    expect(screen.getByText("公示価格中央値（住宅地・2026年）")).toBeInTheDocument();
+  });
+
   describe("count === 0 のとき", () => {
     it("「このエリアの取引データは未収録です」を表示する", () => {
       render(<LandPriceAnalysis comparison={makeComparison({ stats: ZERO_STATS })} />);

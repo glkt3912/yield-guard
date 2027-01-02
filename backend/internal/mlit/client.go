@@ -3,6 +3,7 @@ package mlit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -677,10 +678,18 @@ func (c *Client) doRequest(ctx context.Context, apiURL string) ([]domain.LandTra
 	return nil, fmt.Errorf("API returned status %d", resp.StatusCode)
 }
 
+// ErrNotFound は国交省APIが 404 を返したこと（該当データなし・未公表）を示す
+var ErrNotFound = errors.New("MLIT API: not found")
+
 // clientError は 4xx クライアントエラーを表す（リトライ不要を示す）
 type clientError struct{ code int }
 
 func (e *clientError) Error() string { return fmt.Sprintf("client error: HTTP %d", e.code) }
+
+// Is は 404 を errors.Is(err, ErrNotFound) で判定できるようにする
+func (e *clientError) Is(target error) bool {
+	return target == ErrNotFound && e.code == http.StatusNotFound
+}
 
 // isClientError は err が clientError かどうかを判定する
 func isClientError(err error) bool {

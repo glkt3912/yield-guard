@@ -137,6 +137,7 @@ export interface LandPriceComparison {
 }
 
 export interface AppraisalComparisonResult {
+  appraisalYear: number; // 価格時点の年（未公表なら指定年の前年）
   appraisalMedianPerSqm: number; // 公示価格中央値（円/m²）
   appraisalCount: number; // 標準地点数
   appraisalTrend: number; // 平均変動率（小数: 0.05 = +5%）

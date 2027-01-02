@@ -541,7 +541,9 @@ export function LandPriceAnalysis({
                 </p>
                 <dl className="space-y-1 text-sm">
                   <div className="flex justify-between">
-                    <dt className="text-muted-foreground">公示価格中央値（住宅地）</dt>
+                    <dt className="text-muted-foreground">
+                      公示価格中央値（住宅地・{landAppraisal.appraisalYear}年）
+                    </dt>
                     <dd className="font-medium">
                       {Math.round(landAppraisal.appraisalMedianPerSqm).toLocaleString()}円/m²
                     </dd>

@@ -768,7 +768,7 @@ vacancyRateDelta = max(0, -changeRate30yr × 0.5)
 | パラメータ | 必須 | 説明 |
 |-----------|------|------|
 | `area` | 必須 | 都道府県コード（例: `"13"` = 東京都） |
-| `year` | 必須 | 価格時点（2022〜2030） |
+| `year` | 必須 | 価格時点（2022〜2030）。未公表の年を指定した場合は前年分を返す |
 | `city` | 任意 | 市区町村コード（例: `"13101"` = 千代田区）。指定時はクライアントサイドでフィルタリング |
 | `division` | 任意 | 用途区分（デフォルト: `"00"` = 住宅地）。`"05"` = 商業地 / `"07"` = 準工業地 / `"09"` = 工業地 |
 
@@ -776,6 +776,7 @@ vacancyRateDelta = max(0, -changeRate30yr × 0.5)
 
 ```json
 {
+  "appraisalYear": 2026,
   "appraisalMedianPerSqm": 1050000,
   "appraisalCount": 312,
   "appraisalTrend": 0.035,
@@ -785,6 +786,7 @@ vacancyRateDelta = max(0, -changeRate30yr × 0.5)
 
 | フィールド | 説明 |
 |-----------|------|
+| `appraisalYear` | 実際に使用した価格時点の年 |
 | `appraisalMedianPerSqm` | 公示価格中央値（円/m²） |
 | `appraisalCount` | 対象標準地点数 |
 | `appraisalTrend` | 平均変動率（小数: 0.035 = +3.5%）。各地点の`変動率`フィールドを平均 |

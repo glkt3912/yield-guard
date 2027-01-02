@@ -1255,6 +1255,7 @@
                 "appraisalCount",
                 "appraisalMedianPerSqm",
                 "appraisalTrend",
+                "appraisalYear",
                 "trendLabel"
             ],
             "properties": {
@@ -1269,6 +1270,10 @@
                 "appraisalTrend": {
                     "description": "平均変動率（小数）",
                     "type": "number"
+                },
+                "appraisalYear": {
+                    "description": "価格時点の年（未公表なら指定年の前年）",
+                    "type": "integer"
                 },
                 "trendLabel": {
                     "description": "\"上昇\" / \"安定\" / \"下落\"",
