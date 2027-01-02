@@ -47,7 +47,6 @@ Yield-Guard は不動産投資判断を支援するシミュレーションツ�
 | gin-contrib/cors | CORS ミドルウェア |
 | OpenTelemetry SDK | 分散トレーシング・メトリクス計装 |
 | OTLP/HTTP exporter | Cloud Trace / Cloud Monitoring へのエクスポート（本番） |
-| opentelemetry-operations-go | Cloud Monitoring への旧エクスポート（廃止予定・OTLP へ移行中） |
 
 ### フロントエンド
 
