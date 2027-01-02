@@ -313,16 +313,17 @@ resource "google_monitoring_alert_policy" "warmup_job_failure" {
   depends_on = [google_logging_metric.warmup_job_failure[0]]
 }
 
-# 5. Cloud Run インスタンス数が上限 (max_instance_count=2) に到達し 5 分継続
+# 5. Cloud Run の処理中インスタンス数が上限 (max_instance_count=2) に到達し 5 分継続
+# 処理後に待機しているだけの idle を数えると低負荷でも発火するため、active に限定する
 resource "google_monitoring_alert_policy" "cloudrun_max_instances" {
   count        = var.env == "prod" ? 1 : 0
   display_name = "[Yield Guard] Cloud Run インスタンス数が上限に到達"
   combiner     = "OR"
 
   conditions {
-    display_name = "インスタンス数 > 1 が 5 分継続（上限 2 に到達）"
+    display_name = "処理中のインスタンス数 > 1 が 5 分継続（上限 2 に到達）"
     condition_threshold {
-      filter          = "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${local.service_name}\""
+      filter          = "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${local.service_name}\" AND metric.labels.state=\"active\""
       comparison      = "COMPARISON_GT"
       threshold_value = 1
       duration        = "300s"
