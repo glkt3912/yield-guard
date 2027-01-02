@@ -221,6 +221,13 @@ flowchart LR
 
 Cloud Run ランタイム SA には `roles/cloudtrace.agent` と `roles/monitoring.metricWriter` が必要（`terraform/iam.tf` で管理）。トレースエクスポーターは `otlptracehttp` + `gcpAuthTransport` を使用し、`google.DefaultTokenSource`（ADC）でトークンを取得して `Authorization: Bearer` ヘッダーに付与する。エンドポイントは `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` 環境変数で変更可能（デフォルト: `https://telemetry.googleapis.com/v1/traces`）。
 
+メトリクスは移行期間中、2つの経路へ並行送信する。
+
+| 経路 | Cloud Monitoring 上の指標名 | 用途 |
+|---|---|---|
+| `opentelemetry-operations-go`（廃止予定） | `workload.googleapis.com/<計測器名>` | 現行のダッシュボード・アラート |
+| `otlpmetrichttp` → `https://telemetry.googleapis.com/v1/metrics` | `prometheus.googleapis.com/<計測器名>/counter` または `/histogram` | 移行先。ダッシュボード・アラートの切り替え後に旧経路を削除する |
+
 ### 構造化ログフォーマット（Cloud Logging 準拠）
 
 `logger.Init(os.Stderr)` を `main()` 先頭で呼ぶことでグローバル `slog` デフォルトロガーを設定する。
