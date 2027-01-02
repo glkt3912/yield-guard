@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 
-	monitoring "github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric" //nolint:staticcheck // ponytail: deprecated, archived after 2027-01-01; remove once dashboards and alerts read the OTLP metrics
 	"go.opentelemetry.io/contrib/detectors/gcp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -85,7 +84,7 @@ func initInstruments(mp metric.MeterProvider) {
 }
 
 // Setup initialises the global TracerProvider and MeterProvider.
-// If GOOGLE_CLOUD_PROJECT is set, Google Cloud Trace/Monitoring exporters are used (production).
+// If GOOGLE_CLOUD_PROJECT is set, traces and metrics are sent to Google Cloud over OTLP (production).
 // Otherwise stdout exporters are used (local dev).
 // Returns a shutdown function that must be deferred by the caller.
 func Setup(ctx context.Context, serviceName, serviceVersion string) (func(context.Context) error, error) {
@@ -150,36 +149,24 @@ func Setup(ctx context.Context, serviceName, serviceVersion string) (func(contex
 	if gcpProject == "" {
 		metricExporter, err = stdoutmetric.New()
 	} else {
-		metricExporter, err = monitoring.New() //nolint:staticcheck
+		// Access is limited by the runtime service account's IAM roles, not by this scope.
+		var tokenSrc oauth2.TokenSource
+		tokenSrc, err = google.DefaultTokenSource(ctx, "https://www.googleapis.com/auth/cloud-platform")
+		if err != nil {
+			_ = tp.Shutdown(ctx)
+			return nil, fmt.Errorf("GCP metric auth: %w", err)
+		}
+		metricExporter, err = newOTLPMetricExporter(ctx, "https://telemetry.googleapis.com/v1/metrics", tokenSrc)
 	}
 	if err != nil {
 		_ = tp.Shutdown(ctx)
 		return nil, fmt.Errorf("metric exporter: %w", err)
 	}
 
-	mpOpts := []sdkmetric.Option{
+	mp := sdkmetric.NewMeterProvider(
 		sdkmetric.WithReader(sdkmetric.NewPeriodicReader(metricExporter)),
 		sdkmetric.WithResource(res),
-	}
-
-	// Dual-write during the migration: the exporter above keeps feeding workload.googleapis.com/*
-	// (current dashboards and alerts) while OTLP writes prometheus.googleapis.com/*.
-	if gcpProject != "" {
-		// Access is limited by the runtime service account's IAM roles, not by this scope.
-		tokenSrc, err := google.DefaultTokenSource(ctx, "https://www.googleapis.com/auth/cloud-platform")
-		if err != nil {
-			_ = tp.Shutdown(ctx)
-			return nil, fmt.Errorf("GCP metric auth: %w", err)
-		}
-		otlpExporter, err := newOTLPMetricExporter(ctx, "https://telemetry.googleapis.com/v1/metrics", tokenSrc)
-		if err != nil {
-			_ = tp.Shutdown(ctx)
-			return nil, fmt.Errorf("OTLP metric exporter: %w", err)
-		}
-		mpOpts = append(mpOpts, sdkmetric.WithReader(sdkmetric.NewPeriodicReader(otlpExporter)))
-	}
-
-	mp := sdkmetric.NewMeterProvider(mpOpts...)
+	)
 	otel.SetMeterProvider(mp)
 
 	// Re-initialise instruments with the real provider.
