@@ -10,6 +10,8 @@ locals {
     "serviceusage.googleapis.com",
     "cloudtrace.googleapis.com",
     "monitoring.googleapis.com",
+    # OTLP ingestion endpoint for traces and metrics.
+    "telemetry.googleapis.com",
     "geocoding-backend.googleapis.com",
     # Managed explicitly to prevent unintended disablement after AR Standard scan deprecation (2025-07-31).
     # Vulnerability scanning is handled by Trivy in CI only; AR Advanced scanning is intentionally omitted.
