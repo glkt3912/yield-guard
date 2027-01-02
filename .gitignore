@@ -7,12 +7,6 @@ frontend/.wrangler
 # PDF エクスポートの動作確認生成物（リポジトリ直下のみ）
 /*.pdf
 
-# PWA ビルド生成物（Workbox自動生成ファイル）
-frontend/public/workbox-*.js
-frontend/public/workbox-*.js.map
-frontend/public/swe-worker-*.js
-frontend/public/swe-worker-*.js.map
-
 # 環境変数（APIキー等を含むためgit管理外）
 .env
 
