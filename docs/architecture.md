@@ -225,8 +225,8 @@ Cloud Run ランタイム SA には `roles/cloudtrace.agent` と `roles/monitori
 
 | 経路 | Cloud Monitoring 上の指標名 | 用途 |
 |---|---|---|
-| `opentelemetry-operations-go`（廃止予定） | `workload.googleapis.com/<計測器名>` | 現行のダッシュボード・アラート |
-| `otlpmetrichttp` → `https://telemetry.googleapis.com/v1/metrics` | `prometheus.googleapis.com/<計測器名>/counter` または `/histogram` | 移行先。ダッシュボード・アラートの切り替え後に旧経路を削除する |
+| `opentelemetry-operations-go`（廃止予定） | `workload.googleapis.com/<計測器名>` | 参照なし。切り替えの反映を確認後に削除する |
+| `otlpmetrichttp` → `https://telemetry.googleapis.com/v1/metrics` | `prometheus.googleapis.com/<計測器名>/counter` または `/histogram` | ダッシュボード・アラート |
 
 ### 構造化ログフォーマット（Cloud Logging 準拠）
 
@@ -271,18 +271,18 @@ Cloud Console > Monitoring > Dashboards の "Yield Guard" ダッシュボード�
 
 | パネル | メトリクス |
 |--------|-----------|
-| MLIT API 応答時間 P99 | `workload.googleapis.com/mlit.api.request.duration`（`ALIGN_PERCENTILE_99`） |
-| キャッシュ ヒット/ミス | `workload.googleapis.com/mlit.cache.hits/misses`（`ALIGN_RATE`） |
-| 投資分析 API 呼び出し数 | `workload.googleapis.com/analyze.requests.total`（`ALIGN_RATE`） |
+| MLIT API 応答時間 P99 | `prometheus.googleapis.com/mlit.api.request.duration/histogram`（PromQL `histogram_quantile`） |
+| キャッシュ ヒット/ミス | `prometheus.googleapis.com/mlit.cache.{hits,misses}/counter`（`ALIGN_RATE`） |
+| 投資分析 API 呼び出し数 | `prometheus.googleapis.com/analyze.requests.total/counter`（`ALIGN_RATE`） |
 | Cloud Run 5xx エラー | `run.googleapis.com/request_count`（`response_code_class="5xx"` でフィルタ） |
 
 **アラートポリシー（`google_monitoring_alert_policy`）**
 
-| ポリシー | 判定方式 | MQL / フィルタ概要 | 継続時間 |
+| ポリシー | 判定方式 | クエリ / フィルタ概要 | 継続時間 |
 |----------|----------|-------------------|---------|
-| MLIT API P99 > 15s | MQL | `align delta(5m) \| percentile(99) \| condition val() > 15`（CUMULATIVE DISTRIBUTION のため MQL で変換） | 5 分 |
+| MLIT API P99 > 15s | PromQL | `histogram_quantile(0.99, rate(..._bucket[5m])) > 15` | 5 分 |
 | Cloud Run 5xx エラー率 > 5% | MQL | `align rate(5m)` で各ブランチ整列後 `ratio`（5xx / 全体）| 5 分 |
-| キャッシュヒット率 < 50% | MQL | `align rate(10m)` で各ブランチ整列後 `ratio`（miss / (miss+hit)） | 10 分 |
+| キャッシュヒット率 < 50% | PromQL | `rate(...[10m])` で miss / (miss+hit)。ヒットの記録がない系列は 0 とみなす | 10 分 |
 | 処理中のインスタンス数 > 1（上限到達） | `condition_threshold` | `resource.type="cloud_run_revision"` + `state="active"`（待機中の `idle` は除外）+ `ALIGN_MAX` + `REDUCE_MAX`、閾値 1（> 1 = ≥ 2） | 5 分 |
 
 通知先メールアドレスは `var.notification_email`（`terraform.tfvars` で設定、gitignore 済み）。全ポリシーの `auto_close` は 3600s（1時間）。

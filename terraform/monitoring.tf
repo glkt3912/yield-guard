@@ -13,7 +13,8 @@ resource "google_monitoring_notification_channel" "email" {
 
 # ─────────────────────────────────────────────────────
 # ダッシュボード (#252)
-# OTel カスタムメトリクス: workload.googleapis.com/<name>
+# OTel カスタムメトリクス: prometheus.googleapis.com/<name>/{counter,histogram}（OTLP 経由）
+# PromQL では {"<name>"}、ヒストグラムは {"<name>_bucket"} で参照する
 # Cloud Run 標準メトリクス: run.googleapis.com/<name>
 # ─────────────────────────────────────────────────────
 resource "google_monitoring_dashboard" "yield_guard" {
@@ -32,16 +33,9 @@ resource "google_monitoring_dashboard" "yield_guard" {
             title = "MLIT API 応答時間 P99 (s)"
             xyChart = {
               dataSets = [{
+                # ALIGN_PERCENTILE_99 は CUMULATIVE DISTRIBUTION に使えないため PromQL で計算する
                 timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter = "metric.type=\"workload.googleapis.com/mlit.api.request.duration\""
-                    aggregation = {
-                      alignmentPeriod    = "60s"
-                      perSeriesAligner   = "ALIGN_PERCENTILE_99"
-                      crossSeriesReducer = "REDUCE_MEAN"
-                      groupByFields      = []
-                    }
-                  }
+                  prometheusQuery = "histogram_quantile(0.99, sum by (le) (rate({\"mlit.api.request.duration_bucket\"}[5m])))"
                 }
                 plotType   = "LINE"
                 targetAxis = "Y1"
@@ -62,7 +56,7 @@ resource "google_monitoring_dashboard" "yield_guard" {
                 {
                   timeSeriesQuery = {
                     timeSeriesFilter = {
-                      filter = "metric.type=\"workload.googleapis.com/mlit.cache.hits\""
+                      filter = "metric.type=\"prometheus.googleapis.com/mlit.cache.hits/counter\" AND resource.type=\"prometheus_target\""
                       aggregation = {
                         alignmentPeriod    = "60s"
                         perSeriesAligner   = "ALIGN_RATE"
@@ -78,7 +72,7 @@ resource "google_monitoring_dashboard" "yield_guard" {
                 {
                   timeSeriesQuery = {
                     timeSeriesFilter = {
-                      filter = "metric.type=\"workload.googleapis.com/mlit.cache.misses\""
+                      filter = "metric.type=\"prometheus.googleapis.com/mlit.cache.misses/counter\" AND resource.type=\"prometheus_target\""
                       aggregation = {
                         alignmentPeriod    = "60s"
                         perSeriesAligner   = "ALIGN_RATE"
@@ -107,7 +101,7 @@ resource "google_monitoring_dashboard" "yield_guard" {
               dataSets = [{
                 timeSeriesQuery = {
                   timeSeriesFilter = {
-                    filter = "metric.type=\"workload.googleapis.com/analyze.requests.total\""
+                    filter = "metric.type=\"prometheus.googleapis.com/analyze.requests.total/counter\" AND resource.type=\"prometheus_target\""
                     aggregation = {
                       alignmentPeriod    = "60s"
                       perSeriesAligner   = "ALIGN_RATE"
@@ -168,16 +162,10 @@ resource "google_monitoring_alert_policy" "mlit_latency" {
 
   conditions {
     display_name = "MLIT API P99 > 15s が 5 分継続"
-    condition_monitoring_query_language {
-      query    = <<-EOT
-        fetch generic_task
-        | metric 'workload.googleapis.com/mlit.api.request.duration'
-        | align delta(5m)
-        | every 5m
-        | percentile(99)
-        | condition val() > 15 "s"
-      EOT
-      duration = "300s"
+    condition_prometheus_query_language {
+      query               = "histogram_quantile(0.99, rate({\"mlit.api.request.duration_bucket\"}[5m])) > 15"
+      duration            = "300s"
+      evaluation_interval = "60s"
     }
   }
 
@@ -231,26 +219,17 @@ resource "google_monitoring_alert_policy" "cache_hit_rate" {
 
   conditions {
     display_name = "キャッシュヒット率 < 50% が 10 分継続"
-    # fetch generic_task: setup.go の GCP リソース検出器により Cloud Run 上のメトリクスは generic_task
-    # (job=サービス名, task_id=インスタンス ID) に書かれる。検出器なしだと generic_node になり一致しない (#925)。
-    condition_monitoring_query_language {
+    condition_prometheus_query_language {
+      # ヒットが一度もない系列は hits が存在せず、そのまま割ると結果が空になる。0 とみなしてヒット率 0% を検知する。
       query = <<-EOT
-        fetch generic_task
-        | {
-            metric 'workload.googleapis.com/mlit.cache.misses'
-            | align rate(10m)
-            | every 10m
-          ;
-            metric 'workload.googleapis.com/mlit.cache.hits'
-            | align rate(10m)
-            | every 10m
-          }
-        | ratio
-        | condition val() > 0.5
+        rate({"mlit.cache.misses"}[10m])
+        / (rate({"mlit.cache.misses"}[10m]) + (rate({"mlit.cache.hits"}[10m]) or rate({"mlit.cache.misses"}[10m]) * 0))
+        > 0.5
       EOT
       # 30分継続で判定: 再起動直後のキャッシュリセット（約10分）による誤検知を抑制 (#270)
-      # notification_rate_limit はログベースアラート専用のため MQL アラートには使用不可
-      duration = "1800s"
+      # notification_rate_limit はログベースアラート専用のため PromQL アラートには使用不可
+      duration            = "1800s"
+      evaluation_interval = "60s"
     }
   }
 
