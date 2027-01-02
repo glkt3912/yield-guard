@@ -35,6 +35,7 @@ type LandPriceService interface {
 	// 取引事例に建築年データがない場合は ErrEstimateDataInsufficient を返す。
 	Estimate(ctx context.Context, q mlit.LandPriceQuery, in domain.TheoreticalPriceInput) (domain.TheoreticalPriceResult, error)
 	// Appraisals は地価公示情報の比較統計を返す。
+	// 指定年が未公表（上流が 404）の場合は前年分を返す。実際の年は AppraisalYear に入る。
 	// データが存在しない場合は ErrNoAppraisalData を返す。
 	Appraisals(ctx context.Context, area, city string, year int, division string) (domain.AppraisalComparisonResult, error)
 }
@@ -86,6 +87,14 @@ func (s *LandPriceAnalysisService) Estimate(ctx context.Context, q mlit.LandPric
 
 func (s *LandPriceAnalysisService) Appraisals(ctx context.Context, area, city string, year int, division string) (domain.AppraisalComparisonResult, error) {
 	items, err := s.client.FetchLandAppraisals(ctx, area, city, year, division)
+	if errors.Is(err, mlit.ErrNotFound) {
+		// 地価公示は例年3月に公表されるため、年初は当年分がまだ存在しない
+		year--
+		items, err = s.client.FetchLandAppraisals(ctx, area, city, year, division)
+		if errors.Is(err, mlit.ErrNotFound) {
+			return domain.AppraisalComparisonResult{}, ErrNoAppraisalData
+		}
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "FetchLandAppraisals failed", "err", err)
 		return domain.AppraisalComparisonResult{}, fmt.Errorf("fetch land appraisals: %w", err)
@@ -93,5 +102,7 @@ func (s *LandPriceAnalysisService) Appraisals(ctx context.Context, area, city st
 	if len(items) == 0 {
 		return domain.AppraisalComparisonResult{}, ErrNoAppraisalData
 	}
-	return domain.CalcAppraisalComparison(items), nil
+	result := domain.CalcAppraisalComparison(items)
+	result.AppraisalYear = year
+	return result, nil
 }

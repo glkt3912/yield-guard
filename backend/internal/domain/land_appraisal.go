@@ -109,6 +109,7 @@ type LandAppraisalItem struct {
 
 // AppraisalComparisonResult は地価公示と取引価格の2軸比較結果
 type AppraisalComparisonResult struct {
+	AppraisalYear         int     `json:"appraisalYear"`         // 価格時点の年（未公表なら指定年の前年）
 	AppraisalMedianPerSqm float64 `json:"appraisalMedianPerSqm"` // 公示価格中央値（円/m²）
 	AppraisalCount        int     `json:"appraisalCount"`        // 標準地点数
 	AppraisalTrend        float64 `json:"appraisalTrend"`        // 平均変動率（小数）

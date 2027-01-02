@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/yield-guard/backend/internal/domain"
@@ -202,5 +203,47 @@ func TestLandAppraisals_FetchError(t *testing.T) {
 	}
 	if errors.Is(err, ErrNoAppraisalData) {
 		t.Error("fetch error must not be ErrNoAppraisalData")
+	}
+}
+
+func TestLandAppraisals_UnpublishedYear(t *testing.T) {
+	items := []domain.LandAppraisalItem{{PricePerSqm: 53_700}}
+	upstream := errors.New("upstream error")
+	tests := []struct {
+		name      string
+		byYear    map[int]error // 年ごとの上流エラー（nil は成功）
+		wantYears []int
+		wantYear  int
+		wantErr   error
+	}{
+		{"当年が公表済みなら当年を返す", map[int]error{2027: nil}, []int{2027}, 2027, nil},
+		{"404 なら前年を返す", map[int]error{2027: mlit.ErrNotFound, 2026: nil}, []int{2027, 2026}, 2026, nil},
+		{"前年も 404 ならデータなし", map[int]error{2027: mlit.ErrNotFound, 2026: mlit.ErrNotFound}, []int{2027, 2026}, 0, ErrNoAppraisalData},
+		{"404 以外では前年に切り替えない", map[int]error{2027: upstream, 2026: nil}, []int{2027}, 0, upstream},
+		{"前年の取得障害はそのまま返す", map[int]error{2027: mlit.ErrNotFound, 2026: upstream}, []int{2027, 2026}, 0, upstream},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var years []int
+			svc := NewLandPriceAnalysisService(&mockLandClient{
+				appraisalFunc: func(_ context.Context, _, _ string, year int, _ string) ([]domain.LandAppraisalItem, error) {
+					years = append(years, year)
+					if err := tt.byYear[year]; err != nil {
+						return nil, err
+					}
+					return items, nil
+				},
+			})
+			got, err := svc.Appraisals(context.Background(), "10", "10201", 2027, "00")
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("err = %v, want %v", err, tt.wantErr)
+			}
+			if got.AppraisalYear != tt.wantYear {
+				t.Errorf("AppraisalYear = %d, want %d", got.AppraisalYear, tt.wantYear)
+			}
+			if !slices.Equal(years, tt.wantYears) {
+				t.Errorf("requested years = %v, want %v", years, tt.wantYears)
+			}
+		})
 	}
 }

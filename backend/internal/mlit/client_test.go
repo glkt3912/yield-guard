@@ -3,6 +3,7 @@ package mlit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -718,6 +719,23 @@ func TestFetchLandAppraisals_4xxNoRetry(t *testing.T) {
 	_, err := c.FetchLandAppraisals(context.Background(), "13", "", 2024, "00")
 	if err == nil {
 		t.Fatal("expected error for 4xx, got nil")
+	}
+}
+
+func TestFetchLandAppraisals_ErrNotFoundOnlyFor404(t *testing.T) {
+	for status, want := range map[int]bool{
+		http.StatusNotFound:     true,
+		http.StatusBadRequest:   false,
+		http.StatusUnauthorized: false,
+	} {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+		}))
+		_, err := newTestClient(ts.URL).FetchLandAppraisals(context.Background(), "13", "", 2027, "00")
+		ts.Close()
+		if got := errors.Is(err, ErrNotFound); got != want {
+			t.Errorf("status %d: errors.Is(%v, ErrNotFound) = %v, want %v", status, err, got, want)
+		}
 	}
 }
 
