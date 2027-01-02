@@ -18,13 +18,13 @@ func TestFetchLandPrices_RealAPI(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// 群馬県(area=10)の直近2年分を取得
+	// 群馬県(area=10)の年またぎ 2024年Q3〜2025年Q2 を取得
 	q := LandPriceQuery{
 		Area:      "10",
 		Year:      2024,
-		Quarter:   1,
-		ToYear:    2024,
-		ToQuarter: 4,
+		Quarter:   3,
+		ToYear:    2025,
+		ToQuarter: 2,
 	}
 
 	transactions, err := client.FetchLandPrices(ctx, q)
@@ -36,6 +36,19 @@ func TestFetchLandPrices_RealAPI(t *testing.T) {
 		t.Fatal("expected at least 1 transaction, got 0")
 	}
 	t.Logf("取得件数: %d 件", len(transactions))
+
+	periods := map[string]int{}
+	for _, tx := range transactions {
+		periods[tx.Period]++
+	}
+	for _, want := range []string{"2024年第3四半期", "2024年第4四半期", "2025年第1四半期", "2025年第2四半期"} {
+		if periods[want] == 0 {
+			t.Errorf("%s の取引が含まれていない: %v", want, periods)
+		}
+	}
+	if len(periods) != 4 {
+		t.Errorf("期間外の取引が含まれている: %v", periods)
+	}
 
 	// 取得データの基本的な整合性を検証
 	for i, tx := range transactions {

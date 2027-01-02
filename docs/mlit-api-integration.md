@@ -488,12 +488,12 @@ func CalcPopulationForecast(items []PopulationForecastItem) PopulationForecastRe
 APIリクエストに変換されるクエリ文字列:
 
 ```
-year=2024&quarter=1&toYear=2024&toQuarter=4&area=10&priceClassification=01
+year=2024&area=10&priceClassification=01
 ```
 
 - `priceClassification=01`: 取引価格情報（成約価格は `02`。本ツールは取引価格のみ使用）
 
-> **旧 API との変更点**: 旧 API は `from=20241&to=20244`（YYYYQ文字列）だったが、新 API は `year`/`quarter`/`toYear`/`toQuarter` の4パラメータに分割された。
+> **期間の指定**: XIT001 が受け付けるのは `year`（必須）と `quarter`（任意）だけで、範囲指定はできない。仕様にない `toYear` / `toQuarter` は**エラーにならず無視される**（#966）。`FetchLandPrices` は1年ずつ順に取得して結合し、両端の年は取引時期（`Period`）で四半期を絞り込む。未公表の年は 404（「検索結果がありません。」）が返るため0件として扱う。期間は最大5年。
 
 ---
 
@@ -647,7 +647,7 @@ type cache struct {
 
 | キャッシュ種別 | キー形式 | 例 |
 |---|---|---|
-| 土地価格（XIT001） | `area:city:year:quarter:toYear:toQuarter` | `"13::2024:1:2024:4"` |
+| 土地価格（XIT001） | `area:city:year`（1年単位） | `"13::2024"` |
 | 市区町村（XIT002） | 都道府県コード | `"13"` |
 | 駅別乗降客数（XKT015） | `ridership:z:x:y` | `"ridership:14:14547:6451"` |
 | 将来推計人口（XKT013） | `population:z:x:y` | `"population:14:14547:6451"` |

@@ -37,6 +37,7 @@ import { calcYieldBenchmark } from "@/lib/yieldBenchmark";
 import { useResponsiveChart } from "@/lib/useChartHeight";
 
 const SQM_PER_TSUBO = 3.30578;
+const MAX_SCATTER_POINTS = 1000;
 
 const LAND_PRICE_DESCRIPTION =
   "周辺の取引相場と比較することで、検討物件の価格が割安・割高かを判定し、購入交渉の根拠となります。";
@@ -161,8 +162,11 @@ export function LandPriceAnalysis({
     );
   }
 
-  const scatterData = stats.transactions
-    .filter((t) => t.pricePerTsubo > 0 && t.area > 0)
+  const plottable = stats.transactions.filter((t) => t.pricePerTsubo > 0 && t.area > 0);
+  // 都道府県全体では数万件になるため、描画が重くならないよう均等に間引く（統計値は全件で計算済み）
+  const step = Math.ceil(plottable.length / MAX_SCATTER_POINTS);
+  const scatterData = plottable
+    .filter((_, i) => i % step === 0)
     .map((t) => ({
       area: Math.round(t.area),
       tsubo: Math.round(t.pricePerTsubo / 10_000), // 万円/坪

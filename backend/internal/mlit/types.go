@@ -1,5 +1,11 @@
 package mlit
 
+import (
+	"errors"
+	"fmt"
+	"regexp"
+)
+
 // APIResponse は国交省 不動産取引価格情報取得APIのレスポンス
 type APIResponse struct {
 	Status string        `json:"status"`
@@ -55,10 +61,52 @@ type Municipality struct {
 type LandPriceQuery struct {
 	Area         string // 都道府県コード (例: "10" = 群馬県)
 	City         string // 市区町村コード (例: "10201" = 前橋市)
-	Year         int    // 取得年 (例: 2024)
-	Quarter      int    // 取得四半期 (1〜4)
+	Year         int    // 取得開始年 (例: 2024)
+	Quarter      int    // 取得開始四半期 (1〜4)
 	ToYear       int    // 取得終了年 (例: 2024)
 	ToQuarter    int    // 取得終了四半期 (1〜4)
+}
+
+// MaxLandPriceYears は1回の土地価格取得で指定できる年数の上限（1年ごとにAPIを1回呼ぶため）
+const MaxLandPriceYears = 5
+
+func (q LandPriceQuery) validate() error {
+	switch {
+	case q.Area == "":
+		return errors.New("area is required")
+	case q.Year <= 0 || q.ToYear <= 0:
+		return errors.New("year and to_year are required")
+	case q.Quarter < 1 || q.Quarter > 4 || q.ToQuarter < 1 || q.ToQuarter > 4:
+		return errors.New("quarter must be between 1 and 4")
+	case q.Year*4+q.Quarter > q.ToYear*4+q.ToQuarter:
+		return errors.New("period start must not be after its end")
+	case q.ToYear-q.Year >= MaxLandPriceYears:
+		return fmt.Errorf("period must be within %d calendar years", MaxLandPriceYears)
+	}
+	return nil
+}
+
+var periodQuarter = regexp.MustCompile(`第([1-4])四半期`)
+
+// includes は year 年の取引時期 period（例: "2025年第1四半期"）が期間内かどうかを返す。
+// 期間の端の年は、四半期を読み取れない取引を除外する。
+func (q LandPriceQuery) includes(year int, period string) bool {
+	from, to := 1, 4
+	if year == q.Year {
+		from = q.Quarter
+	}
+	if year == q.ToYear {
+		to = q.ToQuarter
+	}
+	if from == 1 && to == 4 {
+		return true
+	}
+	m := periodQuarter.FindStringSubmatch(period)
+	if m == nil {
+		return false
+	}
+	quarter := int(m[1][0] - '0')
+	return from <= quarter && quarter <= to
 }
 
 // StationRidershipGeoJSON は XKT015 駅別乗降客数APIのGeoJSONレスポンス

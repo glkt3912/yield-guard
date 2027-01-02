@@ -80,10 +80,36 @@ func NewClientWithFirestore(apiKey string, fs *firestore.Client) *Client {
 	}
 }
 
-// FetchLandPrices は指定条件で土地取引価格を取得し、統計を返す。
+// FetchLandPrices は q の期間（両端の四半期を含む）の土地取引を返す。
+// XIT001 は期間の範囲指定に対応していないため、1年ずつ取得して結合する（#966）。
+// 都道府県全体は1年で数十MBになり得るので、メモリを抑えるため並列化せず順に取得する。
+func (c *Client) FetchLandPrices(ctx context.Context, q LandPriceQuery) ([]domain.LandTransaction, error) {
+	if err := q.validate(); err != nil {
+		return nil, err
+	}
+	result := []domain.LandTransaction{}
+	for year := q.Year; year <= q.ToYear; year++ {
+		transactions, err := c.fetchLandPricesYear(ctx, q.Area, q.City, year)
+		if err != nil {
+			return nil, fmt.Errorf("land prices for %d: %w", year, err)
+		}
+		for _, t := range transactions {
+			if q.includes(year, t.Period) {
+				result = append(result, t)
+			}
+		}
+	}
+	return result, nil
+}
+
+// prefectureWideSlot は都道府県全体の土地価格取得を同時1件に制限する。
+// 東京都は1年分の JSON が約29MBあり、並行して展開すると Cloud Run のメモリ上限（512MiB）に近づくため。
+var prefectureWideSlot = make(chan struct{}, 1)
+
+// fetchLandPricesYear は1年分の土地取引価格を取得する。未公表などで該当データがない年は空を返す。
 // キャッシュヒット時はAPIコールをスキップする（TTL: 24時間）。
 // 一時的なネットワーク障害や 5xx レスポンスに対して指数バックオフでリトライする（ISSUE-13）。
-func (c *Client) FetchLandPrices(ctx context.Context, q LandPriceQuery) ([]domain.LandTransaction, error) {
+func (c *Client) fetchLandPricesYear(ctx context.Context, area, city string, year int) ([]domain.LandTransaction, error) {
 	ctx, span := otel.Tracer(mlitTracerName).Start(ctx, "mlit.FetchLandPrices")
 	defer span.End()
 
@@ -92,25 +118,19 @@ func (c *Client) FetchLandPrices(ctx context.Context, q LandPriceQuery) ([]domai
 		semconv.ServerPort(443),
 		semconv.URLScheme("https"),
 		attribute.String("mlit.endpoint", "XIT001"),
-		attribute.String("mlit.query.area", q.Area),
-		attribute.String("mlit.query.city", q.City),
-		attribute.Int("mlit.query.year", q.Year),
-		attribute.Int("mlit.query.quarter", q.Quarter),
+		attribute.String("mlit.query.area", area),
+		attribute.String("mlit.query.city", city),
+		attribute.Int("mlit.query.year", year),
 	)
 
-	key := cacheKey(q)
+	key := landPriceCacheKey(area, city, year)
 	if cached, ok := c.cache.landPrices.get(key); ok {
 		span.SetAttributes(attribute.Bool("mlit.cache.hit", true))
 		telemetry.MLITCacheHits.Add(ctx, 1, metric.WithAttributes(attribute.String("mlit.endpoint", "XIT001")))
 		return cached, nil
 	}
 
-	apiURL, err := c.buildLandPricesURL(q)
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return nil, err
-	}
+	apiURL := c.buildLandPricesURL(area, city, year)
 
 	result, err := c.cache.landPrices.getOrFetch(key, func() ([]domain.LandTransaction, error) {
 		if cached, ok := c.l2.landPrices.get(ctx, key); ok {
@@ -120,6 +140,15 @@ func (c *Client) FetchLandPrices(ctx context.Context, q LandPriceQuery) ([]domai
 		}
 		telemetry.MLITCacheMisses.Add(ctx, 1, metric.WithAttributes(attribute.String("mlit.endpoint", "XIT001")))
 		span.SetAttributes(attribute.Bool("mlit.cache.hit", false))
+
+		if city == "" {
+			select {
+			case prefectureWideSlot <- struct{}{}:
+				defer func() { <-prefectureWideSlot }()
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
 
 		var lastErr error
 		for attempt := 0; attempt < maxRetries; attempt++ {
@@ -135,6 +164,10 @@ func (c *Client) FetchLandPrices(ctx context.Context, q LandPriceQuery) ([]domai
 
 			start := time.Now()
 			data, err := c.doRequest(ctx, apiURL)
+			if errors.Is(err, ErrNotFound) {
+				// 404 は「検索結果がありません」を意味する
+				data, err = []domain.LandTransaction{}, nil
+			}
 			latencySec := time.Since(start).Seconds()
 			telemetry.MLITAPILatencyHistogram.Record(ctx, latencySec,
 				metric.WithAttributes(attribute.String("mlit.endpoint", "XIT001")))
@@ -697,31 +730,17 @@ func isClientError(err error) bool {
 	return ok
 }
 
-// buildLandPricesURL は XIT001 のクエリURLを生成する
-func (c *Client) buildLandPricesURL(q LandPriceQuery) (string, error) {
-	if q.Area == "" {
-		return "", fmt.Errorf("area is required")
-	}
-	if q.Year == 0 || q.Quarter == 0 || q.ToYear == 0 || q.ToQuarter == 0 {
-		return "", fmt.Errorf("year, quarter, to_year, to_quarter are required")
-	}
-	if q.Quarter < 1 || q.Quarter > 4 || q.ToQuarter < 1 || q.ToQuarter > 4 {
-		return "", fmt.Errorf("quarter must be between 1 and 4")
-	}
-
+// buildLandPricesURL は XIT001 の1年分のクエリURLを生成する
+func (c *Client) buildLandPricesURL(area, city string, year int) string {
 	params := url.Values{}
-	params.Set("area", q.Area)
-	params.Set("year", strconv.Itoa(q.Year))
-	params.Set("quarter", strconv.Itoa(q.Quarter))
-	params.Set("toYear", strconv.Itoa(q.ToYear))
-	params.Set("toQuarter", strconv.Itoa(q.ToQuarter))
+	params.Set("area", area)
+	params.Set("year", strconv.Itoa(year))
 	// 取引価格情報（01）を取得
 	params.Set("priceClassification", "01")
-	if q.City != "" {
-		params.Set("city", q.City)
+	if city != "" {
+		params.Set("city", city)
 	}
-
-	return c.baseURL + endpointLandPrices + "?" + params.Encode(), nil
+	return c.baseURL + endpointLandPrices + "?" + params.Encode()
 }
 
 // parseTransactions はAPIレスポンスを domain.LandTransaction スライスに変換する

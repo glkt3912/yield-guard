@@ -143,7 +143,7 @@ func newCache() *cache {
 	}
 }
 
-// cacheKey は LandPriceQuery からキャッシュキーを生成する。
-func cacheKey(q LandPriceQuery) string {
-	return fmt.Sprintf("%s:%s:%d:%d:%d:%d", q.Area, q.City, q.Year, q.Quarter, q.ToYear, q.ToQuarter)
+// landPriceCacheKey は土地価格1年分のキャッシュキーを返す。
+func landPriceCacheKey(area, city string, year int) string {
+	return fmt.Sprintf("%s:%s:%d", area, city, year)
 }
