@@ -337,3 +337,20 @@ func TestGetLandAppraisals_InvalidDivision(t *testing.T) {
 		t.Fatalf("expected 400, got %d", w.Code)
 	}
 }
+
+func TestLandPrices_InvalidPeriod(t *testing.T) {
+	r := newTestRouter(&mockMLITClient{}, nil)
+	for name, period := range map[string]string{
+		"開始が終了より後": "year=2025&quarter=2&to_year=2025&to_quarter=1",
+		"5年を超える":   "year=2020&quarter=1&to_year=2025&to_quarter=1",
+		"極端に長い期間":  "year=2005&quarter=1&to_year=99999&to_quarter=4",
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/land-prices/stats?area=13&"+period, nil))
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("expected 400, got %d", w.Code)
+			}
+		})
+	}
+}

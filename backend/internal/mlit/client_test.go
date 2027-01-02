@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -95,8 +98,8 @@ func TestIsLandType(t *testing.T) {
 		want  bool
 	}{
 		{"宅地(土地)", true},
-		{"宅地のみ", false},  // "土地" を含まない
-		{"土地のみ", false},  // "宅地" を含まない
+		{"宅地のみ", false}, // "土地" を含まない
+		{"土地のみ", false}, // "宅地" を含まない
 		{"中古マンション等", false},
 		{"農地", false},
 		{"", false},
@@ -120,58 +123,137 @@ func newTestClient(serverURL string) *Client {
 
 func TestBuildLandPricesURL(t *testing.T) {
 	c := newTestClient("http://example.com")
-	validQ := LandPriceQuery{Area: "13", Year: 2023, Quarter: 1, ToYear: 2023, ToQuarter: 4}
+	// 公式仕様にない toYear / toQuarter は API に無視されるため送らない（#966）
+	if got, want := c.buildLandPricesURL("13", "13101", 2023),
+		"http://example.com"+endpointLandPrices+"?area=13&city=13101&priceClassification=01&year=2023"; got != want {
+		t.Errorf("URL = %q, want %q", got, want)
+	}
+	if got := c.buildLandPricesURL("13", "", 2023); strings.Contains(got, "city=") {
+		t.Errorf("URL %q must not contain city", got)
+	}
+}
 
-	t.Run("area が空のときエラー", func(t *testing.T) {
-		q := validQ
-		q.Area = ""
-		_, err := c.buildLandPricesURL(q)
-		if err == nil {
-			t.Error("expected error, got nil")
-		}
-	})
-
-	t.Run("year が0のときエラー", func(t *testing.T) {
-		q := validQ
-		q.Year = 0
-		_, err := c.buildLandPricesURL(q)
-		if err == nil {
-			t.Error("expected error, got nil")
-		}
-	})
-
-	t.Run("quarter が範囲外のときエラー", func(t *testing.T) {
-		q := validQ
-		q.Quarter = 5
-		_, err := c.buildLandPricesURL(q)
-		if err == nil {
-			t.Error("expected error, got nil")
-		}
-	})
-
-	t.Run("必須パラメータが揃っているとき URL を生成する", func(t *testing.T) {
-		got, err := c.buildLandPricesURL(validQ)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		for _, param := range []string{"area=13", "year=2023", "quarter=1", "toYear=2023", "toQuarter=4"} {
-			if !strings.Contains(got, param) {
-				t.Errorf("URL %q does not contain %q", got, param)
+func TestLandPriceQuery_Validate(t *testing.T) {
+	tests := []struct {
+		name string
+		q    LandPriceQuery
+		ok   bool
+	}{
+		{"正常", LandPriceQuery{Area: "13", Year: 2025, Quarter: 1, ToYear: 2027, ToQuarter: 1}, true},
+		{"同じ四半期", LandPriceQuery{Area: "13", Year: 2025, Quarter: 4, ToYear: 2025, ToQuarter: 4}, true},
+		{"上限の5年", LandPriceQuery{Area: "13", Year: 2021, Quarter: 1, ToYear: 2025, ToQuarter: 4}, true},
+		{"area なし", LandPriceQuery{Year: 2025, Quarter: 1, ToYear: 2025, ToQuarter: 4}, false},
+		{"year なし", LandPriceQuery{Area: "13", Quarter: 1, ToYear: 2025, ToQuarter: 4}, false},
+		{"quarter 範囲外", LandPriceQuery{Area: "13", Year: 2025, Quarter: 5, ToYear: 2026, ToQuarter: 4}, false},
+		{"開始が終了より後", LandPriceQuery{Area: "13", Year: 2025, Quarter: 2, ToYear: 2025, ToQuarter: 1}, false},
+		{"5年超", LandPriceQuery{Area: "13", Year: 2020, Quarter: 1, ToYear: 2025, ToQuarter: 4}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.q.validate(); (err == nil) != tt.ok {
+				t.Errorf("validate() = %v, want ok=%v", err, tt.ok)
 			}
-		}
-	})
+		})
+	}
+}
 
-	t.Run("city が指定されているときクエリに含まれる", func(t *testing.T) {
-		q := validQ
-		q.City = "13101"
-		got, err := c.buildLandPricesURL(q)
-		if err != nil {
+// newQuarterlyServer は実APIと同様に、要求された年の全四半期を返す。published より後の年は 404 を返す。
+func newQuarterlyServer(t *testing.T, published int, requested *[]string) *httptest.Server {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		year := r.URL.Query().Get("year")
+		*requested = append(*requested, year)
+		if y, _ := strconv.Atoi(year); y > published {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		resp := APIResponse{Status: "OK"}
+		for quarter := 1; quarter <= 4; quarter++ {
+			resp.Data = append(resp.Data, Transaction{
+				Type: "宅地(土地)", TradePrice: "10000000", Area: "100", PricePerUnit: "100000",
+				Period: fmt.Sprintf("%s年第%d四半期", year, quarter),
+			})
+		}
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+func TestFetchLandPrices_Period(t *testing.T) {
+	tests := []struct {
+		name      string
+		q         LandPriceQuery
+		want      []string // "年Q四半期"
+		wantYears []string
+	}{
+		{"年またぎで途中の四半期から途中の四半期まで",
+			LandPriceQuery{Area: "10", Year: 2024, Quarter: 3, ToYear: 2026, ToQuarter: 2},
+			[]string{"2024Q3", "2024Q4", "2025Q1", "2025Q2", "2025Q3", "2025Q4", "2026Q1", "2026Q2"},
+			[]string{"2024", "2025", "2026"}},
+		{"1四半期だけ",
+			LandPriceQuery{Area: "10", Year: 2025, Quarter: 2, ToYear: 2025, ToQuarter: 2},
+			[]string{"2025Q2"}, []string{"2025"}},
+		{"未公表の年は飛ばして残りを返す",
+			LandPriceQuery{Area: "10", Year: 2026, Quarter: 4, ToYear: 2027, ToQuarter: 1},
+			[]string{"2026Q4"}, []string{"2026", "2027"}},
+		{"全期間が未公表なら空",
+			LandPriceQuery{Area: "10", Year: 2027, Quarter: 1, ToYear: 2027, ToQuarter: 1},
+			nil, []string{"2027"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requested []string
+			c := newTestClient(newQuarterlyServer(t, 2026, &requested).URL)
+			transactions, err := c.FetchLandPrices(context.Background(), tt.q)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			var got []string
+			for _, tx := range transactions {
+				got = append(got, strings.NewReplacer("年第", "Q", "四半期", "").Replace(tx.Period))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("periods = %v, want %v", got, tt.want)
+			}
+			if !slices.Equal(requested, tt.wantYears) {
+				t.Errorf("requested years = %v, want %v", requested, tt.wantYears)
+			}
+		})
+	}
+}
+
+func TestFetchLandPrices_ReusesCachedYears(t *testing.T) {
+	var requested []string
+	c := newTestClient(newQuarterlyServer(t, 2026, &requested).URL)
+	for _, q := range []LandPriceQuery{
+		{Area: "10", Year: 2025, Quarter: 1, ToYear: 2027, ToQuarter: 1},
+		{Area: "10", Year: 2025, Quarter: 3, ToYear: 2027, ToQuarter: 1}, // 期間が違っても年単位のキャッシュを使う
+	} {
+		if _, err := c.FetchLandPrices(context.Background(), q); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !strings.Contains(got, "city=13101") {
-			t.Errorf("URL %q does not contain city=13101", got)
+	}
+	if want := []string{"2025", "2026", "2027"}; !slices.Equal(requested, want) {
+		t.Errorf("requested years = %v, want %v", requested, want)
+	}
+}
+
+func TestFetchLandPrices_FailsWhenOneYearFails(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("year") == "2026" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
-	})
+		okResponse(w)
+	}))
+	defer ts.Close()
+	// 一部の年だけの統計を全期間のものとして見せないよう、404 以外の失敗は全体の失敗とする
+	_, err := newTestClient(ts.URL).FetchLandPrices(context.Background(),
+		LandPriceQuery{Area: "10", Year: 2025, Quarter: 1, ToYear: 2026, ToQuarter: 4})
+	if err == nil {
+		t.Fatal("expected error when one year fails, got nil")
+	}
 }
 
 // ---- parseTransactions ----
@@ -741,12 +823,12 @@ func TestFetchLandAppraisals_ErrNotFoundOnlyFor404(t *testing.T) {
 
 func TestLatLngToTile(t *testing.T) {
 	tests := []struct {
-		name    string
-		lat     float64
-		lng     float64
-		z       int
-		wantX   int
-		wantY   int
+		name  string
+		lat   float64
+		lng   float64
+		z     int
+		wantX int
+		wantY int
 	}{
 		{"渋谷付近 z=14", 35.6762, 139.6503, 14, 14547, 6451},
 		{"世界の端（東経180度）z=1", 0, 180, 1, 2, 1},
@@ -993,7 +1075,7 @@ func TestFetchPopulationForecast_Success(t *testing.T) {
 			Type: "FeatureCollection",
 			Features: []PopulationForecastFeature{
 				{Properties: PopulationForecastProperties{
-					MeshID: "533945891",
+					MeshID:  "533945891",
 					PTN2020: 1000, PTN2025: 950, PTN2030: 900,
 					PTN2035: 850, PTN2040: 800, PTN2045: 750, PTN2050: 700,
 				}},

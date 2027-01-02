@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -292,6 +293,12 @@ func parseLandPriceQuery(c *gin.Context) (mlit.LandPriceQuery, error) {
 	toQuarter, err := strconv.Atoi(c.Query("to_quarter"))
 	if err != nil || toQuarter < 1 || toQuarter > 4 {
 		return mlit.LandPriceQuery{}, errors.New("to_quarter は 1〜4 で指定してください")
+	}
+	if year*4+quarter > toYear*4+toQuarter {
+		return mlit.LandPriceQuery{}, errors.New("取得開始時期は終了時期以前を指定してください")
+	}
+	if toYear-year >= mlit.MaxLandPriceYears {
+		return mlit.LandPriceQuery{}, fmt.Errorf("取得期間は%d年以内で指定してください", mlit.MaxLandPriceYears)
 	}
 
 	return mlit.LandPriceQuery{

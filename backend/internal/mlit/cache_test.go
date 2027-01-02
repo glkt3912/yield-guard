@@ -8,22 +8,19 @@ import (
 	"github.com/yield-guard/backend/internal/domain"
 )
 
-// --- cacheKey ---
+// --- landPriceCacheKey ---
 
-func TestCacheKey_Deterministic(t *testing.T) {
-	q := LandPriceQuery{Area: "13", City: "101", Year: 2024, Quarter: 1, ToYear: 2024, ToQuarter: 4}
-	k1 := cacheKey(q)
-	k2 := cacheKey(q)
-	if k1 != k2 {
-		t.Errorf("cacheKey is not deterministic: %q != %q", k1, k2)
-	}
-}
-
-func TestCacheKey_UniquePerQuery(t *testing.T) {
-	q1 := LandPriceQuery{Area: "13", Year: 2024, Quarter: 1}
-	q2 := LandPriceQuery{Area: "14", Year: 2024, Quarter: 1}
-	if cacheKey(q1) == cacheKey(q2) {
-		t.Errorf("different queries produced the same cache key: %q", cacheKey(q1))
+func TestLandPriceCacheKey_Unique(t *testing.T) {
+	base := landPriceCacheKey("13", "13101", 2024)
+	for _, other := range []string{
+		landPriceCacheKey("14", "13101", 2024),
+		landPriceCacheKey("13", "13102", 2024),
+		landPriceCacheKey("13", "", 2024),
+		landPriceCacheKey("13", "13101", 2025),
+	} {
+		if other == base {
+			t.Errorf("different queries produced the same cache key: %q", base)
+		}
 	}
 }
 
